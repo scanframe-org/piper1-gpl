@@ -1,12 +1,16 @@
-function(download_piper_model)
-    set(options)
-    set(oneValueArgs VOICE OUTPUT_DIR)
-    set(multiValueArgs)
+cmake_minimum_required(VERSION 3.26)
 
-    cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
+##!
+# PiperHelp_AddForCoverage(VOICE <voice-name> OUTPUT_DIR <var-out>)
+#
+#
+function(PiperHelper_DownloadModel)
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "VOICE;OUTPUT_DIR" "")
+    if (ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+    endif ()
     if(NOT ARG_VOICE OR NOT ARG_OUTPUT_DIR)
-        message(FATAL_ERROR "download_piper_model requires VOICE and OUTPUT_DIR arguments.")
+        message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: requires VOICE and OUTPUT_DIR arguments.")
     endif()
 
     string(REPLACE "/" "-" VOICE_DIR_NAME ${ARG_VOICE})
@@ -47,7 +51,11 @@ function(download_piper_model)
     set(${ARG_OUTPUT_DIR} ${MODEL_DIR} PARENT_SCOPE)
 endfunction()
 
-function(download_g2pw_data)
+##!
+# PiperHelper_DownloadG2pwData(...)
+#
+#
+function(PiperHelper_DownloadG2pwData)
     set(options)
     set(oneValueArgs OUTPUT_DIR)
     cmake_parse_arguments(ARG "" "${oneValueArgs}" "" ${ARGN})
@@ -69,8 +77,8 @@ function(download_g2pw_data)
     # skipped after a warning, causing Hanzi tests to fail with generic
     # PIPER_ERR. Now we require both source and bopomofo map.
     foreach(F IN ITEMS
-            "char_bopomofo_dict.json"
-            "bopomofo_to_pinyin_wo_tune_dict.json")
+        "char_bopomofo_dict.json"
+        "bopomofo_to_pinyin_wo_tune_dict.json")
         # Clean up previous empty/corrupt artifact (CMake leaves 0-byte on HTTP error)
         if(EXISTS "${G2PW_DIR}/${F}")
             file(SIZE "${G2PW_DIR}/${F}" _existing_size)
@@ -130,10 +138,10 @@ function(download_g2pw_data)
                 file(REMOVE "${G2PW_DIR}/${F}")
                 if(EXISTS "/usr/local/lib/python3.12/dist-packages/g2pw/${F}")
                     file(COPY "/usr/local/lib/python3.12/dist-packages/g2pw/${F}"
-                         DESTINATION "${G2PW_DIR}")
+                        DESTINATION "${G2PW_DIR}")
                 elseif(EXISTS "/tmp/g2pw_full/${F}")
                     file(COPY "/tmp/g2pw_full/${F}"
-                         DESTINATION "${G2PW_DIR}")
+                        DESTINATION "${G2PW_DIR}")
                 endif()
                 if(NOT EXISTS "${G2PW_DIR}/${F}")
                     message(FATAL_ERROR "Phase 1 required g2pw file ${F} missing in ${G2PW_DIR} after download attempts (${_last_status}). "
@@ -192,4 +200,31 @@ function(download_g2pw_data)
     endforeach()
 
     set(${ARG_OUTPUT_DIR} ${G2PW_DIR} PARENT_SCOPE)
+endfunction()
+
+##!
+# PiperHelp_AddForCoverage(<target>)
+# Adds compiler and linker options to the given target,
+#
+function (PiperHelper_AddForCoverage _target)
+    if (NOT TARGET ${_target})
+        message(NOTICE "${CMAKE_CURRENT_FUNCTION}: Trying to add a non-existing target: ${_target}")
+    endif()
+    # Skip when build is not a coverage type.
+    if (CMAKE_BUILD_TYPE STREQUAL "Coverage")
+        # Get the type of the target.
+        get_target_property(_type "${_target}" TYPE)
+        # When the GNU compiler is involved.
+        if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            message(STATUS "Target '${_target}' added for coverage.")
+            # No optimization when compiling for coverage.
+            target_compile_options("${_target}" BEFORE PRIVATE -g -O0 -coverage -fprofile-arcs -ftest-coverage)
+            # Only add linking options for target types that are linked.
+            if (_type STREQUAL "EXECUTABLE" OR _type STREQUAL "SHARED_LIBRARY")
+                target_link_options("${_target}" BEFORE PRIVATE -coverage)
+                # Probably superfluous since it is probably linked already using the option.
+                target_link_libraries("${_target}" gcov)
+            endif ()
+        endif ()
+    endif ()
 endfunction()
