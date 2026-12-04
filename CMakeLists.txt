@@ -2,7 +2,48 @@
 #
 # This is called automatically by scikit-build from setup.py.
 cmake_minimum_required(VERSION 3.26)
+
+# Include cmake modules from directory 'cmake'.
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
+
 project(piper LANGUAGES C CXX)
+
+# Set the C++ standard to 17 for all projects which is required for the SfCompiler package.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_C_STANDARD 17)
+
+# Save time and space by downloading archives instead of cloning them.
+option(PIPER_USE_GIT_CLONE "Clone external dependencies using Git instead of downloading an archive" ON)
+
+# When using this directory as the root for a C++ project only.
+# It includes libpiper only when it is fetched with the 'FetchContent' cmake module
+# which in that case the 'PROJECT_IS_TOP_LEVEL' variable is 'OFF'.
+# This makes setting the 'SOURCE_SUBDIR' variable to 'libpiper' unnecessary.
+# For using the this directory as a C++ project set the 'PIPER_LIB_ONLY' variable to 'ON'.
+option(PIPER_LIB_ONLY "Build libpiper only" OFF)
+if(NOT PROJECT_IS_TOP_LEVEL OR PIPER_LIB_ONLY)
+    if (PIPER_LIB_ONLY)
+        # Enable testing only before any tests are added.
+        if (PIPER_BUILD_TESTS)
+            enable_testing()
+        endif()
+        # Set global emulators for tests when cross-compiling.
+        if (CMAKE_CROSSCOMPILING)
+            if (WIN32 AND CMAKE_HOST_LINUX)
+                # Check if Wine Windows emulator is installed.
+                find_program(WINE_EXECUTABLE "wine")
+                set(CMAKE_CROSSCOMPILING_EMULATOR "${WINE_EXECUTABLE}")
+            elseif (LINUX AND CMAKE_HOST_LINUX)
+                # Check if the required QEMU emulator is installed.
+                find_program(QEMU_EXECUTABLE "qemu-${CMAKE_SYSTEM_PROCESSOR}-static")
+                set(CMAKE_CROSSCOMPILING_EMULATOR "${QEMU_EXECUTABLE}")
+            endif()
+        endif()
+    endif()
+    add_subdirectory(libpiper)
+    # Bailout here if we are building libpiper only.
+    return()
+endif()
 
 include(ExternalProject)
 
@@ -118,27 +159,27 @@ ExternalProject_Add(espeak_ng_external
     PREFIX ${ESPEAKNG_BUILD_DIR}
     PATCH_COMMAND ${CMAKE_COMMAND} -DESPEAKNG_SOURCE_DIR=<SOURCE_DIR> -P ${ESPEAKNG_PATCH_SCRIPT}
     CMAKE_ARGS
-        -DCMAKE_INSTALL_PREFIX=${ESPEAKNG_INSTALL_DIR}
-        -DBUILD_SHARED_LIBS:BOOL=OFF
-        -DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=ON
-        -DUSE_ASYNC:BOOL=OFF
-        -DUSE_MBROLA:BOOL=OFF
-        -DUSE_LIBSONIC:BOOL=OFF
-        -DUSE_LIBPCAUDIO:BOOL=OFF
-        -DUSE_KLATT:BOOL=OFF
-        -DUSE_SPEECHPLAYER:BOOL=OFF
-        -DEXTRA_cmn:BOOL=ON
-        -DEXTRA_ru:BOOL=ON
-        # N_PATH_HOME sizes espeak-ng's data directory buffer. It defaults to
-        # PATH_MAX on Linux but only 160 bytes elsewhere, and a longer path is
-        # silently truncated and replaced by the build-time PATH_ESPEAK_DATA.
-        #
-        # Need to explicitly add ucd include directory for CI
-        "-DCMAKE_C_FLAGS=-D_FILE_OFFSET_BITS=64 -DN_PATH_HOME=4096 -I${ESPEAKNG_BUILD_DIR}/src/espeak_ng_external/src/ucd-tools/src/include"
-        "-DCMAKE_CXX_FLAGS=-D_FILE_OFFSET_BITS=64 -DN_PATH_HOME=4096 -I${ESPEAKNG_BUILD_DIR}/src/espeak_ng_external/src/ucd-tools/src/include"
+    -DCMAKE_INSTALL_PREFIX=${ESPEAKNG_INSTALL_DIR}
+    -DBUILD_SHARED_LIBS:BOOL=OFF
+    -DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=ON
+    -DUSE_ASYNC:BOOL=OFF
+    -DUSE_MBROLA:BOOL=OFF
+    -DUSE_LIBSONIC:BOOL=OFF
+    -DUSE_LIBPCAUDIO:BOOL=OFF
+    -DUSE_KLATT:BOOL=OFF
+    -DUSE_SPEECHPLAYER:BOOL=OFF
+    -DEXTRA_cmn:BOOL=ON
+    -DEXTRA_ru:BOOL=ON
+    # N_PATH_HOME sizes espeak-ng's data directory buffer. It defaults to
+    # PATH_MAX on Linux but only 160 bytes elsewhere, and a longer path is
+    # silently truncated and replaced by the build-time PATH_ESPEAK_DATA.
+    #
+    # Need to explicitly add ucd include directory for CI
+    "-DCMAKE_C_FLAGS=-D_FILE_OFFSET_BITS=64 -DN_PATH_HOME=4096 -I${ESPEAKNG_BUILD_DIR}/src/espeak_ng_external/src/ucd-tools/src/include"
+    "-DCMAKE_CXX_FLAGS=-D_FILE_OFFSET_BITS=64 -DN_PATH_HOME=4096 -I${ESPEAKNG_BUILD_DIR}/src/espeak_ng_external/src/ucd-tools/src/include"
     BUILD_BYPRODUCTS
-        ${ESPEAKNG_STATIC_LIB}
-        ${UCD_STATIC_LIB}
+    ${ESPEAKNG_STATIC_LIB}
+    ${UCD_STATIC_LIB}
     UPDATE_DISCONNECTED TRUE
 )
 
