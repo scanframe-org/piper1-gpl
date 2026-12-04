@@ -1,0 +1,59 @@
+---
+# Example for a Project Manual Build workflow.
+# Copy this caller workflow into a project to enable manually dispatched builds.
+# The trigger and its inputs live here; the called workflow contains the build jobs.
+
+name: Multi Toolchain
+
+"on":
+  workflow_dispatch:
+    inputs:
+      gnu_coverage:
+        description: 'Toolchain GNU + coverage'
+        type: boolean
+        default: false
+      gnu:
+        description: 'Toolchain GNU'
+        type: boolean
+        default: true
+      ga:
+        description: 'Toolchain GA'
+        type: boolean
+        default: false
+      gw:
+        description: 'Toolchain GW'
+        type: boolean
+        default: false
+      mingw:
+        description: 'Toolchain MinGW'
+        type: boolean
+        default: false
+      msvc:
+        description: 'Toolchain MSVC'
+        type: boolean
+        default: false
+      build_type:
+        description: 'Build type'
+        type: choice
+        default: release
+        options: [release, debug]
+
+jobs:
+  manual:
+    # A called workflow can not get more permissions than the caller grants.
+    permissions:
+      contents: read
+      pull-requests: write
+    # Replace the repository reference and pin the workflow to the desired release tag when appropriate.
+    uses: scanframe-org/sf-workflows/.github/workflows/manual.yml@latest
+    secrets: inherit
+    with:
+      gnu: ${{ inputs.gnu }}
+      ga: ${{ inputs.ga }}
+      gw: ${{ inputs.gw }}
+      mingw: ${{ inputs.mingw }}
+      msvc: ${{ inputs.msvc }}
+      build_type: ${{ inputs.build_type }}
+      gnu_coverage: ${{ inputs.gnu_coverage }}
+      cmake-lib-args: ${{ vars.SF_CMAKE_LIB_ARGS || '-- --embed --no-qt' }}
+      docker-image: 'nexus.scanframe.com/amd64/gnu-cpp:24.04-6.12.0'

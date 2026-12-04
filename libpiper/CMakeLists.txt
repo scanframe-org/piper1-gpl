@@ -13,8 +13,12 @@ endif()
 include(ExternalProject)
 
 # Install location for espeak-ng
-set(ESPEAKNG_BUILD_DIR ${CMAKE_BINARY_DIR}/espeak_ng)
-set(ESPEAKNG_INSTALL_DIR ${CMAKE_BINARY_DIR}/espeak_ng-install)
+if (NOT ESPEAKNG_BUILD_DIR)
+	set(ESPEAKNG_BUILD_DIR ${CMAKE_BINARY_DIR}/espeak_ng)
+endif ()
+if (NOT ESPEAKNG_INSTALL_DIR)
+	set(ESPEAKNG_INSTALL_DIR ${CMAKE_BINARY_DIR}/espeak_ng-install)
+endif ()
 
 # ucd-tools is built (not installed) by espeak-ng, so we reference its static
 # library directly from the build tree. Multi-config generators (e.g. Visual
@@ -380,7 +384,7 @@ target_link_libraries(piper
 add_subdirectory(src/main)
 
 # ---- version
-file(READ ${CMAKE_SOURCE_DIR}/../setup.py SETUP_PY_CONTENTS)
+file(READ ${CMAKE_CURRENT_LIST_DIR}/../setup.py SETUP_PY_CONTENTS)
 string(REGEX MATCH "version=\"([0-9]+\\.[0-9]+\\.[0-9]+)\"" _ ${SETUP_PY_CONTENTS})
 set(PIPER_VERSION ${CMAKE_MATCH_1})
 

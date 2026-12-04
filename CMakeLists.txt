@@ -4,6 +4,17 @@
 cmake_minimum_required(VERSION 3.26)
 project(piper LANGUAGES C CXX)
 
+# When using this directory as the root for a C++ project only.
+# It includes libpiper only when it is fetched with the 'FetchContent' cmake module
+# which in that case the 'PROJECT_IS_TOP_LEVEL' variable is 'OFF'.
+# This makes setting the 'SOURCE_SUBDIR' variable to 'libpiper' unnecessary.
+# For using the this directory as a C++ project set the 'PIPER_LIB_ONLY' variable to 'ON'.
+option(PIPER_LIB_ONLY "Build libpiper only" OFF)
+if (NOT PROJECT_IS_TOP_LEVEL OR PIPER_LIB_ONLY)
+	add_subdirectory(libpiper)
+	return()
+endif()
+
 include(ExternalProject)
 
 # scikit-build-core will forward Python_* variables
