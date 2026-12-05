@@ -55,5 +55,5 @@ jobs:
       msvc: ${{ inputs.msvc }}
       build_type: ${{ inputs.build_type }}
       gnu_coverage: ${{ inputs.gnu_coverage }}
-      cmake-lib-args: ${{ vars.SF_CMAKE_LIB_ARGS || '-- --embed --no-qt' }}
+      cmake-lib-args: ${{ vars.SF_CMAKE_LIB_ARGS || '-- --embed --no-qt -D PIPER_LIB_ONLY:BOOL=ON' }}
       docker-image: 'nexus.scanframe.com/amd64/gnu-cpp:24.04-6.12.0'
