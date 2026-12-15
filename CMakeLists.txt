@@ -27,18 +27,6 @@ if(NOT PROJECT_IS_TOP_LEVEL OR PIPER_LIB_ONLY)
         if (PIPER_BUILD_TESTS)
             enable_testing()
         endif()
-        # Set global emulators for tests when cross-compiling.
-        if (CMAKE_CROSSCOMPILING)
-            if (WIN32 AND CMAKE_HOST_LINUX)
-                # Check if Wine Windows emulator is installed.
-                find_program(WINE_EXECUTABLE "wine")
-                set(CMAKE_CROSSCOMPILING_EMULATOR "${WINE_EXECUTABLE}")
-            elseif (LINUX AND CMAKE_HOST_LINUX)
-                # Check if the required QEMU emulator is installed.
-                find_program(QEMU_EXECUTABLE "qemu-${CMAKE_SYSTEM_PROCESSOR}-static")
-                set(CMAKE_CROSSCOMPILING_EMULATOR "${QEMU_EXECUTABLE}")
-            endif()
-        endif()
     endif()
     add_subdirectory(libpiper)
     # Bailout here if we are building libpiper only.
