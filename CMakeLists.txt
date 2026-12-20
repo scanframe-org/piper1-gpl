@@ -3,33 +3,27 @@
 # This is called automatically by scikit-build from setup.py.
 cmake_minimum_required(VERSION 3.26)
 
-# Include cmake modules from directory 'cmake'.
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake")
-
 project(piper LANGUAGES C CXX)
 
 # Set the C++ standard to 17 for all projects which is required for the SfCompiler package.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_C_STANDARD 17)
 
-# Save time and space by downloading archives instead of cloning them.
-option(PIPER_USE_GIT_CLONE "Clone external dependencies using Git instead of downloading an archive" ON)
-
 # When using this directory as the root for a C++ project only.
 # It includes libpiper only when it is fetched with the 'FetchContent' cmake module
 # which in that case the 'PROJECT_IS_TOP_LEVEL' variable is 'OFF'.
 # This makes setting the 'SOURCE_SUBDIR' variable to 'libpiper' unnecessary.
-# For using the this directory as a C++ project set the 'PIPER_LIB_ONLY' variable to 'ON'.
-option(PIPER_LIB_ONLY "Build libpiper only" OFF)
+# For using the this directory as a C++ root project set the variable to 'ON'.
+option(PIPER_LIB_ONLY "Force root project to build C++ libpiper only" OFF)
+
 if(NOT PROJECT_IS_TOP_LEVEL OR PIPER_LIB_ONLY)
-    if (PIPER_LIB_ONLY)
-        # Enable testing only before any tests are added.
-        if (PIPER_BUILD_TESTS)
-            enable_testing()
-        endif()
+    # Set variable to propagate the toplevel to the libpiper subproject.
+    set(PIPER_IS_TOP_LEVEL "${PROJECT_IS_TOP_LEVEL}")
+    # Testing must be enabled at the top-level project otherwise CTest will not work.
+    if (PIPER_IS_TOP_LEVEL AND PIPER_BUILD_TESTS)
+        enable_testing()
     endif()
     add_subdirectory(libpiper)
-    # Bailout here if we are building libpiper only.
     return()
 endif()
 

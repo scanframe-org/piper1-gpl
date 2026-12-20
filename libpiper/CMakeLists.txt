@@ -1,6 +1,18 @@
 # Builds libpiper
 cmake_minimum_required(VERSION 3.26)
+
+# Include cmake modules from directory 'cmake'.
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../cmake")
+
+# Save time and space (150MB) by downloading archives instead of cloning them.
+option(PIPER_USE_GIT_CLONE "Clone external dependencies using Git instead of downloading an archive" ON)
+
 project(piper LANGUAGES C CXX)
+
+# When this file is not added as sub project.
+if (PROJECT_IS_TOP_LEVEL)
+    set(PIPER_IS_TOP_LEVEL "ON")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -282,42 +294,6 @@ set(OPENJTALK_INCLUDE_DIRS
 
 find_package(onnxruntime QUIET)
 
-# Download url to path unless it is already there. Fails on an HTTP error
-# instead of saving the error page, and checks sha256 (when not empty) for a
-# fresh download and for one left from an earlier configure.
-function(piper_download url path sha256)
-    if(EXISTS "${path}")
-        if(NOT sha256)
-            return()
-        endif()
-
-        file(SHA256 "${path}" existing_sha256)
-        string(TOLOWER "${sha256}" expected_sha256)
-        if(existing_sha256 STREQUAL expected_sha256)
-            return()
-        endif()
-
-        message(STATUS "${path} does not match its SHA256; downloading it again")
-        file(REMOVE "${path}")
-    endif()
-
-    set(hash_args "")
-    if(sha256)
-        set(hash_args EXPECTED_HASH "SHA256=${sha256}")
-    endif()
-
-    message(STATUS "Downloading ${url}")
-    file(DOWNLOAD "${url}" "${path}.part" STATUS download_status TLS_VERIFY ON ${hash_args})
-    list(GET download_status 0 download_code)
-    if(NOT download_code EQUAL 0)
-        list(GET download_status 1 download_message)
-        file(REMOVE "${path}.part")
-        message(FATAL_ERROR "Failed to download ${url}: ${download_message}")
-    endif()
-
-    file(RENAME "${path}.part" "${path}")
-endfunction()
-
 # Without a system onnxruntime or -DONNXRUNTIME_DIR, download a prebuilt one
 # into <root>/lib/onnxruntime-<platform>-<version>/, with include/ and lib/
 # laid out like Microsoft's release archives.
@@ -387,7 +363,7 @@ if(NOT TARGET onnxruntime::onnxruntime AND NOT DEFINED ONNXRUNTIME_DIR)
             # A .zip or .tgz laid out like Microsoft's release archives, which
             # extracts to a directory like lib/onnxruntime-linux-x64-1.22.0/
             set(ONNXRUNTIME_FILENAME "${ONNXRUNTIME_PREFIX}.${ONNXRUNTIME_EXT}")
-            piper_download("${ONNXRUNTIME_URL}" "${ONNXRUNTIME_DOWNLOAD_DIR}/${ONNXRUNTIME_FILENAME}" "${ONNXRUNTIME_SHA256}")
+            PiperHelper_download("${ONNXRUNTIME_URL}" "${ONNXRUNTIME_DOWNLOAD_DIR}/${ONNXRUNTIME_FILENAME}" "${ONNXRUNTIME_SHA256}")
             file(ARCHIVE_EXTRACT INPUT "${ONNXRUNTIME_DOWNLOAD_DIR}/${ONNXRUNTIME_FILENAME}" DESTINATION "${CMAKE_CURRENT_LIST_DIR}/lib")
         else()
             # Microsoft's NuGet package: one archive for every platform, with
@@ -398,7 +374,7 @@ if(NOT TARGET onnxruntime::onnxruntime AND NOT DEFINED ONNXRUNTIME_DIR)
             if(NOT ONNXRUNTIME_SHA256)
                 message(WARNING "No SHA256 for onnxruntime ${ONNXRUNTIME_VERSION}; set ONNXRUNTIME_SHA256 to verify the download")
             endif()
-            piper_download("${ONNXRUNTIME_NUGET_URL}" "${ONNXRUNTIME_DOWNLOAD_DIR}/${ONNXRUNTIME_FILENAME}" "${ONNXRUNTIME_SHA256}")
+            PiperHelper_download("${ONNXRUNTIME_NUGET_URL}" "${ONNXRUNTIME_DOWNLOAD_DIR}/${ONNXRUNTIME_FILENAME}" "${ONNXRUNTIME_SHA256}")
 
             set(nuget_dir "${ONNXRUNTIME_DOWNLOAD_DIR}/nuget-${ONNXRUNTIME_VERSION}")
             set(native_dir "${nuget_dir}/runtimes/${ONNXRUNTIME_RID}/native")
@@ -636,35 +612,40 @@ if(PIPER_BUILD_TESTS)
     unset(CMAKE_FOLDER)
 endif()
 
-# Optional directory to add tests/apps during development or dynamically by workflows.
-if(PIPER_LIB_ONLY AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/tests/app)
+# Optional subdirectory to add tests/apps during development or dynamically by workflows.
+if((PIPER_IS_TOP_LEVEL) AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/tests/app)
     add_subdirectory(tests/app)
 endif()
 
 # ---- clang format ---
-find_program(CLANG_FORMAT clang-format)
 
-set(CLANG_FORMAT_ARGS "-i" CACHE STRING "Arguments for clang-format")
+# Do not propagate the format target when piper is imported with FetchContent.
+if(PIPER_IS_TOP_LEVEL)
 
-if(CLANG_FORMAT)
-    file(GLOB_RECURSE FORMAT_SOURCES
-        "src/*.cpp"
-        "src/*.h"
-        "src/*.hpp"
-        "tests/*.cpp"
-        "tests/*.h"
-        "tests/*.hpp"
-        "include/piper.h"
-        "include/piper_impl.hpp"
-    )
-    # Set folder for IDE when supported.
-    set(CMAKE_FOLDER "Piper Utilities")
-    add_custom_target(format
-        COMMAND ${CLANG_FORMAT} ${CLANG_FORMAT_ARGS} ${FORMAT_SOURCES}
-        COMMENT "Formatting C/C++ files with clang-format"
-    )
-    unset(CMAKE_FOLDER)
-    message(STATUS "Added 'format' target to run clang-format.")
-else()
-    message(WARNING "clang-format not found. The 'format' target will not be available.")
+    find_program(CLANG_FORMAT clang-format)
+
+    set(CLANG_FORMAT_ARGS "-i" CACHE STRING "Arguments for clang-format")
+
+    if(CLANG_FORMAT)
+        file(GLOB_RECURSE FORMAT_SOURCES
+            "src/*.cpp"
+            "src/*.h"
+            "src/*.hpp"
+            "tests/*.cpp"
+            "tests/*.h"
+            "tests/*.hpp"
+            "include/piper.h"
+            "include/piper_impl.hpp"
+        )
+        # Set folder for IDE when supported.
+        set(CMAKE_FOLDER "Piper Utilities")
+        add_custom_target(format
+            COMMAND ${CLANG_FORMAT} ${CLANG_FORMAT_ARGS} ${FORMAT_SOURCES}
+            COMMENT "Formatting C/C++ files with clang-format"
+        )
+        unset(CMAKE_FOLDER)
+        message(STATUS "Added 'format' target to run clang-format.")
+    else()
+        message(WARNING "clang-format not found. The 'format' target will not be available.")
+    endif()
 endif()

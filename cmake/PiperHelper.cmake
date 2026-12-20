@@ -1,8 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 
 ##!
-# PiperHelp_AddForCoverage(VOICE <voice-name> OUTPUT_DIR <var-out>)
-#
+# PiperHelper_DownloadModel(VOICE <voice-name> OUTPUT_DIR <var-out>)
 #
 function(PiperHelper_DownloadModel)
     cmake_parse_arguments(PARSE_ARGV 0 ARG "" "VOICE;OUTPUT_DIR" "")
@@ -56,9 +55,10 @@ endfunction()
 #
 #
 function(PiperHelper_DownloadG2pwData)
-    set(options)
-    set(oneValueArgs OUTPUT_DIR)
-    cmake_parse_arguments(ARG "" "${oneValueArgs}" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "OUTPUT_DIR" "")
+    if (ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "${CMAKE_CURRENT_FUNCTION}: Unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+    endif ()
 
     set(G2PW_DIR "${CMAKE_BINARY_DIR}/g2pw")
     file(MAKE_DIRECTORY ${G2PW_DIR})
@@ -227,4 +227,42 @@ function (PiperHelper_AddForCoverage _target)
             endif ()
         endif ()
     endif ()
+endfunction()
+
+##!
+# Download url to path unless it is already there. Fails on an HTTP error
+# instead of saving the error page, and checks sha256 (when not empty) for a
+# fresh download and for one left from an earlier configure.
+#
+function(PiperHelper_download url path sha256)
+    if(EXISTS "${path}")
+        if(NOT sha256)
+            return()
+        endif()
+
+        file(SHA256 "${path}" existing_sha256)
+        string(TOLOWER "${sha256}" expected_sha256)
+        if(existing_sha256 STREQUAL expected_sha256)
+            return()
+        endif()
+
+        message(STATUS "${path} does not match its SHA256; downloading it again")
+        file(REMOVE "${path}")
+    endif()
+
+    set(hash_args "")
+    if(sha256)
+        set(hash_args EXPECTED_HASH "SHA256=${sha256}")
+    endif()
+
+    message(STATUS "Downloading ${url}")
+    file(DOWNLOAD "${url}" "${path}.part" STATUS download_status TLS_VERIFY ON ${hash_args})
+    list(GET download_status 0 download_code)
+    if(NOT download_code EQUAL 0)
+        list(GET download_status 1 download_message)
+        file(REMOVE "${path}.part")
+        message(FATAL_ERROR "Failed to download ${url}: ${download_message}")
+    endif()
+
+    file(RENAME "${path}.part" "${path}")
 endfunction()
